@@ -1,0 +1,18 @@
+GNU gdb .*\r?
+(?s:.*)This GDB was configured as.*target=xtensa-esp-elf.*\r?
+(?s:.*)Reading symbols from.*\r?
+(?s:.*)\[New process 1073493296 \(id [0-9]+\)\]\r?
+\[New process 1073490812 \(id [0-9]+\)\]\r?
+\[New process 1073487208 \(id [0-9]+\)\]\r?
+\[New process 1073495692 \(id [0-9]+\)\]\r?
+\[New process 1073347944 \(id [0-9]+\)\]\r?
+#0  0x400856a1 in recur_func \(\) at \.\./main/test_core_dump\.c:70\r?
+\[Current thread is 1 \(process 1073493296\)\]\r?
+#0  0x400856a1 in recur_func \(\) at \.\./main/test_core_dump\.c:70\r?
+#1  0x4008567c in recur_func \(\) at \.\./main/test_core_dump\.c:63\r?
+#2  0x4008567c in recur_func \(\) at \.\./main/test_core_dump\.c:63\r?
+#3  0x400856c4 in unaligned_ptr_task \(pvParameter=0x0\)\r?
+    at \.\./main/test_core_dump\.c:80\r?
+#4  0x40028aa0 in vPortTaskWrapper \(pxCode=0x400856ac <unaligned_ptr_task>.*\r?
+    pvParameters=0x0\)\r?
+    at /builds/espressif/esp-idf/components/freertos/port/xtensa/port\.c:159\r?

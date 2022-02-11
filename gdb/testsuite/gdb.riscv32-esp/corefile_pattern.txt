@@ -1,0 +1,11 @@
+GNU gdb .*\r?
+(?s:.*)This GDB was configured as.*target=riscv32-esp-elf.*\r?
+(?s:.*)Reading symbols from.*\r?
+(?s:.*)\[New process 1070127780 \(id [0-9]+\)\]\r?
+\[New process 1070129492 \(id [0-9]+\)\]\r?
+#0  test_storeprohibited \(\)(?s:.*?)\r?
+\[Current thread is 1 \(process 1070127780\)\]\r?
+#0  test_storeprohibited \(\)\s+at .*test_panic\.c:223\r?
+#1  0x4200873c in app_main \(\)\s+at .*test_app_main\.c:116\r?
+#2  0x42006600 in main_task \(\s*args=.*\)\s+at .*app_startup\.c:206\r?
+#3  0x4200e8e8 in vPortTaskWrapper \(pxCode=<optimized out>,\s+pvParameters=<optimized out>\)\s+at .*port\.c:261\r?

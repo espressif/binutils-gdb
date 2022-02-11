@@ -1,0 +1,23 @@
+# Reproduce on ESP32-C3 rev v0.3 with ESP-IDF v6.1.1
+# (commit 051e4c4eb20346e043cdd47bc388fde75ff8af63, GCC esp-15.2.0_20251204).
+# From a fresh recursive checkout of that tag with the environment activated:
+#   cd tools/test_apps/system/panic/coredump
+#   idf.py -D IDF_TARGET=esp32c3 \
+#       -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ci.coredump_uart_default' \
+#       -p /dev/ttyUSB0 flash
+# At the UART prompt (115200 baud), enter test_storeprohibited.  Save only
+# the base64 lines between CORE DUMP START and CORE DUMP END as core.b64.
+#   cp build/test_panic_coredump.elf corefile.elf
+#   esp-coredump --chip esp32c3 info_corefile -t b64 -c core.b64 \
+#       -s corefile.core corefile.elf
+# Copy both files here and update corefile_pattern.txt for Windows CI.
+
+set fixture "$srcdir/$subdir/corefile"
+gdb_spawn_with_cmdline_opts "$fixture.elf -core=$fixture.core"
+gdb_test "" {\[Current thread is 1 \(process 1070127780\)\]} \
+    "select the crashed task"
+gdb_test "bt" [multi_line \
+    {#0  test_storeprohibited \(\) at .*/test_panic\.c:223} \
+    {#1  0x4200873c in app_main \(\) at .*/test_app_main\.c:116} \
+    {#2  0x42006600 in main_task \(args=[^\r\n]*\) at .*/app_startup\.c:206} \
+    {#3  0x4200e8e8 in vPortTaskWrapper \(pxCode=<optimized out>, pvParameters=<optimized out>\) at .*/port\.c:261}]
