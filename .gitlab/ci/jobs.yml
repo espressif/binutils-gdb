@@ -64,6 +64,13 @@ xtensa-x86_64-linux-gnu-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86_64:latest
   extends: .build_template
+xtensa-x86_64-linux-gnu-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: x86_64-linux-gnu
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86_64:latest
+  extends: .build_template
 
 riscv32-x86_64-linux-gnu-without_python:
   variables:
@@ -119,6 +126,13 @@ riscv32-x86_64-linux-gnu-3.14.0:
     BUILD_ARCH_TRIPLET: x86_64-linux-gnu
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86_64:latest
+  extends: .build_template
+riscv32-x86_64-linux-gnu-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: x86_64-linux-gnu
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86_64:latest
   extends: .build_template
 
@@ -182,6 +196,13 @@ xtensa-i586-linux-gnu-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86:latest
   extends: .build_template
+xtensa-i586-linux-gnu-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: i586-linux-gnu
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86:latest
+  extends: .build_template
 
 riscv32-i586-linux-gnu-without_python:
   variables:
@@ -237,6 +258,13 @@ riscv32-i586-linux-gnu-3.14.0:
     BUILD_ARCH_TRIPLET: i586-linux-gnu
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86:latest
+  extends: .build_template
+riscv32-i586-linux-gnu-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: i586-linux-gnu
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-x86:latest
   extends: .build_template
 
@@ -300,6 +328,13 @@ xtensa-arm-linux-gnueabi-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-armel:latest
   extends: .build_template
+xtensa-arm-linux-gnueabi-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: arm-linux-gnueabi
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-armel:latest
+  extends: .build_template
 
 riscv32-arm-linux-gnueabi-without_python:
   variables:
@@ -355,6 +390,13 @@ riscv32-arm-linux-gnueabi-3.14.0:
     BUILD_ARCH_TRIPLET: arm-linux-gnueabi
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-armel:latest
+  extends: .build_template
+riscv32-arm-linux-gnueabi-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: arm-linux-gnueabi
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-armel:latest
   extends: .build_template
 
@@ -418,6 +460,13 @@ xtensa-arm-linux-gnueabihf-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-armhf:latest
   extends: .build_template
+xtensa-arm-linux-gnueabihf-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: arm-linux-gnueabihf
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-armhf:latest
+  extends: .build_template
 
 riscv32-arm-linux-gnueabihf-without_python:
   variables:
@@ -473,6 +522,13 @@ riscv32-arm-linux-gnueabihf-3.14.0:
     BUILD_ARCH_TRIPLET: arm-linux-gnueabihf
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-armhf:latest
+  extends: .build_template
+riscv32-arm-linux-gnueabihf-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: arm-linux-gnueabihf
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-armhf:latest
   extends: .build_template
 
@@ -536,6 +592,13 @@ xtensa-aarch64-linux-gnu-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-arm64:latest
   extends: .build_template
+xtensa-aarch64-linux-gnu-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: aarch64-linux-gnu
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-arm64:latest
+  extends: .build_template
 
 riscv32-aarch64-linux-gnu-without_python:
   variables:
@@ -591,6 +654,13 @@ riscv32-aarch64-linux-gnu-3.14.0:
     BUILD_ARCH_TRIPLET: aarch64-linux-gnu
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-linux-arm64:latest
+  extends: .build_template
+riscv32-aarch64-linux-gnu-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: aarch64-linux-gnu
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-linux-arm64:latest
   extends: .build_template
 
@@ -654,6 +724,13 @@ xtensa-i686-w64-mingw32-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-win-x86:latest
   extends: .build_template
+xtensa-i686-w64-mingw32-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: i686-w64-mingw32
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-win-x86:latest
+  extends: .build_template
 
 riscv32-i686-w64-mingw32-without_python:
   variables:
@@ -709,6 +786,13 @@ riscv32-i686-w64-mingw32-3.14.0:
     BUILD_ARCH_TRIPLET: i686-w64-mingw32
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-win-x86:latest
+  extends: .build_template
+riscv32-i686-w64-mingw32-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: i686-w64-mingw32
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-win-x86:latest
   extends: .build_template
 
@@ -772,6 +856,13 @@ xtensa-x86_64-w64-mingw32-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-win-x86_64:latest
   extends: .build_template
+xtensa-x86_64-w64-mingw32-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: x86_64-w64-mingw32
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-win-x86_64:latest
+  extends: .build_template
 
 riscv32-x86_64-w64-mingw32-without_python:
   variables:
@@ -829,6 +920,13 @@ riscv32-x86_64-w64-mingw32-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-win-x86_64:latest
   extends: .build_template
+riscv32-x86_64-w64-mingw32-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: x86_64-w64-mingw32
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-win-x86_64:latest
+  extends: .build_template
 
 
 # BUILD aarch64-w64-mingw32
@@ -869,6 +967,13 @@ xtensa-aarch64-w64-mingw32-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-win-arm64:latest
   extends: .build_template
+xtensa-aarch64-w64-mingw32-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: aarch64-w64-mingw32
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-win-arm64:latest
+  extends: .build_template
 
 riscv32-aarch64-w64-mingw32-without_python:
   variables:
@@ -903,6 +1008,13 @@ riscv32-aarch64-w64-mingw32-3.14.0:
     BUILD_ARCH_TRIPLET: aarch64-w64-mingw32
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-win-arm64:latest
+  extends: .build_template
+riscv32-aarch64-w64-mingw32-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: aarch64-w64-mingw32
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-win-arm64:latest
   extends: .build_template
 
@@ -966,6 +1078,13 @@ xtensa-x86_64-apple-darwin24.5-3.14.0:
     PYTHON_VERSION: 3.14.0
   image: $CI_REGISTRY_IMAGE/gdb-build-macos-x86_64:latest
   extends: .build_template
+xtensa-x86_64-apple-darwin24.5-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: x86_64-apple-darwin24.5
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-macos-x86_64:latest
+  extends: .build_template
 
 riscv32-x86_64-apple-darwin24.5-without_python:
   variables:
@@ -1021,6 +1140,13 @@ riscv32-x86_64-apple-darwin24.5-3.14.0:
     BUILD_ARCH_TRIPLET: x86_64-apple-darwin24.5
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+  image: $CI_REGISTRY_IMAGE/gdb-build-macos-x86_64:latest
+  extends: .build_template
+riscv32-x86_64-apple-darwin24.5-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: x86_64-apple-darwin24.5
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
   image: $CI_REGISTRY_IMAGE/gdb-build-macos-x86_64:latest
   extends: .build_template
 
@@ -1092,6 +1218,14 @@ xtensa-aarch64-apple-darwin24.5-3.14.0:
     MACOSX_DEPLOYMENT_TARGET: 10.13
   image: $CI_REGISTRY_IMAGE/gdb-build-macos-arm64:latest
   extends: .build_template
+xtensa-aarch64-apple-darwin24.5-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: aarch64-apple-darwin24.5
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+    MACOSX_DEPLOYMENT_TARGET: 10.13
+  image: $CI_REGISTRY_IMAGE/gdb-build-macos-arm64:latest
+  extends: .build_template
 
 riscv32-aarch64-apple-darwin24.5-without_python:
   variables:
@@ -1154,6 +1288,14 @@ riscv32-aarch64-apple-darwin24.5-3.14.0:
     BUILD_ARCH_TRIPLET: aarch64-apple-darwin24.5
     ESP_CHIP_ARCH: riscv32
     PYTHON_VERSION: 3.14.0
+    MACOSX_DEPLOYMENT_TARGET: 10.13
+  image: $CI_REGISTRY_IMAGE/gdb-build-macos-arm64:latest
+  extends: .build_template
+riscv32-aarch64-apple-darwin24.5-3.15.0:
+  variables:
+    BUILD_ARCH_TRIPLET: aarch64-apple-darwin24.5
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
     MACOSX_DEPLOYMENT_TARGET: 10.13
   image: $CI_REGISTRY_IMAGE/gdb-build-macos-arm64:latest
   extends: .build_template
@@ -1544,6 +1686,54 @@ riscv32-esp-test-x86_64-linux-gnu-3.14.0:
   needs: [ riscv32-x86_64-linux-gnu-3.14.0 ]
   extends: .test_no_qemu_template
 
+
+
+xtensa-esp32-test-x86_64-linux-gnu-3.15.0:
+  tags: [ "amd64", "build" ]
+  variables:
+    ESP_CHIP: esp32
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-test-dejagnu:latest
+  needs: [ xtensa-x86_64-linux-gnu-3.15.0 ]
+  extends: .test_qemu_template
+
+
+
+xtensa-esp32s2-test-x86_64-linux-gnu-3.15.0:
+  tags: [ "amd64", "build" ]
+  variables:
+    ESP_CHIP: esp32s2
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-test-dejagnu:latest
+  needs: [ xtensa-x86_64-linux-gnu-3.15.0 ]
+  extends: .test_no_qemu_template
+
+
+
+xtensa-esp32s3-test-x86_64-linux-gnu-3.15.0:
+  tags: [ "amd64", "build" ]
+  variables:
+    ESP_CHIP: esp32s3
+    ESP_CHIP_ARCH: xtensa
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-test-dejagnu:latest
+  needs: [ xtensa-x86_64-linux-gnu-3.15.0 ]
+  extends: .test_no_qemu_template
+
+
+
+riscv32-esp-test-x86_64-linux-gnu-3.15.0:
+  tags: [ "amd64", "build" ]
+  variables:
+    ESP_CHIP: esp
+    ESP_CHIP_ARCH: riscv32
+    PYTHON_VERSION: 3.15.0
+  image: $CI_REGISTRY_IMAGE/gdb-test-dejagnu:latest
+  needs: [ riscv32-x86_64-linux-gnu-3.15.0 ]
+  extends: .test_no_qemu_template
+
 # TEST x86_64-apple-darwin24.5
 
 
@@ -1713,6 +1903,7 @@ pack-xtensa-x86_64-linux-gnu:
     - xtensa-x86_64-linux-gnu-3.12.0
     - xtensa-x86_64-linux-gnu-3.13.0
     - xtensa-x86_64-linux-gnu-3.14.0
+    - xtensa-x86_64-linux-gnu-3.15.0
   extends: .pack_template
 
 pack-riscv32-x86_64-linux-gnu:
@@ -1732,6 +1923,7 @@ pack-riscv32-x86_64-linux-gnu:
     - riscv32-x86_64-linux-gnu-3.12.0
     - riscv32-x86_64-linux-gnu-3.13.0
     - riscv32-x86_64-linux-gnu-3.14.0
+    - riscv32-x86_64-linux-gnu-3.15.0
   extends: .pack_template
 
 
@@ -1754,6 +1946,7 @@ pack-xtensa-i586-linux-gnu:
     - xtensa-i586-linux-gnu-3.12.0
     - xtensa-i586-linux-gnu-3.13.0
     - xtensa-i586-linux-gnu-3.14.0
+    - xtensa-i586-linux-gnu-3.15.0
   extends: .pack_template
 
 pack-riscv32-i586-linux-gnu:
@@ -1773,6 +1966,7 @@ pack-riscv32-i586-linux-gnu:
     - riscv32-i586-linux-gnu-3.12.0
     - riscv32-i586-linux-gnu-3.13.0
     - riscv32-i586-linux-gnu-3.14.0
+    - riscv32-i586-linux-gnu-3.15.0
   extends: .pack_template
 
 
@@ -1795,6 +1989,7 @@ pack-xtensa-arm-linux-gnueabi:
     - xtensa-arm-linux-gnueabi-3.12.0
     - xtensa-arm-linux-gnueabi-3.13.0
     - xtensa-arm-linux-gnueabi-3.14.0
+    - xtensa-arm-linux-gnueabi-3.15.0
   extends: .pack_template
 
 pack-riscv32-arm-linux-gnueabi:
@@ -1814,6 +2009,7 @@ pack-riscv32-arm-linux-gnueabi:
     - riscv32-arm-linux-gnueabi-3.12.0
     - riscv32-arm-linux-gnueabi-3.13.0
     - riscv32-arm-linux-gnueabi-3.14.0
+    - riscv32-arm-linux-gnueabi-3.15.0
   extends: .pack_template
 
 
@@ -1836,6 +2032,7 @@ pack-xtensa-arm-linux-gnueabihf:
     - xtensa-arm-linux-gnueabihf-3.12.0
     - xtensa-arm-linux-gnueabihf-3.13.0
     - xtensa-arm-linux-gnueabihf-3.14.0
+    - xtensa-arm-linux-gnueabihf-3.15.0
   extends: .pack_template
 
 pack-riscv32-arm-linux-gnueabihf:
@@ -1855,6 +2052,7 @@ pack-riscv32-arm-linux-gnueabihf:
     - riscv32-arm-linux-gnueabihf-3.12.0
     - riscv32-arm-linux-gnueabihf-3.13.0
     - riscv32-arm-linux-gnueabihf-3.14.0
+    - riscv32-arm-linux-gnueabihf-3.15.0
   extends: .pack_template
 
 
@@ -1877,6 +2075,7 @@ pack-xtensa-aarch64-linux-gnu:
     - xtensa-aarch64-linux-gnu-3.12.0
     - xtensa-aarch64-linux-gnu-3.13.0
     - xtensa-aarch64-linux-gnu-3.14.0
+    - xtensa-aarch64-linux-gnu-3.15.0
   extends: .pack_template
 
 pack-riscv32-aarch64-linux-gnu:
@@ -1896,6 +2095,7 @@ pack-riscv32-aarch64-linux-gnu:
     - riscv32-aarch64-linux-gnu-3.12.0
     - riscv32-aarch64-linux-gnu-3.13.0
     - riscv32-aarch64-linux-gnu-3.14.0
+    - riscv32-aarch64-linux-gnu-3.15.0
   extends: .pack_template
 
 
@@ -1918,6 +2118,7 @@ pack-xtensa-i686-w64-mingw32:
     - xtensa-i686-w64-mingw32-3.12.0
     - xtensa-i686-w64-mingw32-3.13.0
     - xtensa-i686-w64-mingw32-3.14.0
+    - xtensa-i686-w64-mingw32-3.15.0
   extends: .pack_template
 
 pack-riscv32-i686-w64-mingw32:
@@ -1937,6 +2138,7 @@ pack-riscv32-i686-w64-mingw32:
     - riscv32-i686-w64-mingw32-3.12.0
     - riscv32-i686-w64-mingw32-3.13.0
     - riscv32-i686-w64-mingw32-3.14.0
+    - riscv32-i686-w64-mingw32-3.15.0
   extends: .pack_template
 
 
@@ -1959,6 +2161,7 @@ pack-xtensa-x86_64-w64-mingw32:
     - xtensa-x86_64-w64-mingw32-3.12.0
     - xtensa-x86_64-w64-mingw32-3.13.0
     - xtensa-x86_64-w64-mingw32-3.14.0
+    - xtensa-x86_64-w64-mingw32-3.15.0
   extends: .pack_template
 
 pack-riscv32-x86_64-w64-mingw32:
@@ -1978,6 +2181,7 @@ pack-riscv32-x86_64-w64-mingw32:
     - riscv32-x86_64-w64-mingw32-3.12.0
     - riscv32-x86_64-w64-mingw32-3.13.0
     - riscv32-x86_64-w64-mingw32-3.14.0
+    - riscv32-x86_64-w64-mingw32-3.15.0
   extends: .pack_template
 
 
@@ -1997,6 +2201,7 @@ pack-xtensa-aarch64-w64-mingw32:
     - xtensa-aarch64-w64-mingw32-3.12.0
     - xtensa-aarch64-w64-mingw32-3.13.0
     - xtensa-aarch64-w64-mingw32-3.14.0
+    - xtensa-aarch64-w64-mingw32-3.15.0
   extends: .pack_template
 
 pack-riscv32-aarch64-w64-mingw32:
@@ -2013,6 +2218,7 @@ pack-riscv32-aarch64-w64-mingw32:
     - riscv32-aarch64-w64-mingw32-3.12.0
     - riscv32-aarch64-w64-mingw32-3.13.0
     - riscv32-aarch64-w64-mingw32-3.14.0
+    - riscv32-aarch64-w64-mingw32-3.15.0
   extends: .pack_template
 
 
@@ -2035,6 +2241,7 @@ pack-xtensa-x86_64-apple-darwin24.5:
     - xtensa-x86_64-apple-darwin24.5-3.12.0
     - xtensa-x86_64-apple-darwin24.5-3.13.0
     - xtensa-x86_64-apple-darwin24.5-3.14.0
+    - xtensa-x86_64-apple-darwin24.5-3.15.0
   extends: .pack_template
 
 pack-riscv32-x86_64-apple-darwin24.5:
@@ -2054,6 +2261,7 @@ pack-riscv32-x86_64-apple-darwin24.5:
     - riscv32-x86_64-apple-darwin24.5-3.12.0
     - riscv32-x86_64-apple-darwin24.5-3.13.0
     - riscv32-x86_64-apple-darwin24.5-3.14.0
+    - riscv32-x86_64-apple-darwin24.5-3.15.0
   extends: .pack_template
 
 
@@ -2076,6 +2284,7 @@ pack-xtensa-aarch64-apple-darwin24.5:
     - xtensa-aarch64-apple-darwin24.5-3.12.0
     - xtensa-aarch64-apple-darwin24.5-3.13.0
     - xtensa-aarch64-apple-darwin24.5-3.14.0
+    - xtensa-aarch64-apple-darwin24.5-3.15.0
   extends: .pack_template
 
 pack-riscv32-aarch64-apple-darwin24.5:
@@ -2095,6 +2304,7 @@ pack-riscv32-aarch64-apple-darwin24.5:
     - riscv32-aarch64-apple-darwin24.5-3.12.0
     - riscv32-aarch64-apple-darwin24.5-3.13.0
     - riscv32-aarch64-apple-darwin24.5-3.14.0
+    - riscv32-aarch64-apple-darwin24.5-3.15.0
   extends: .pack_template
 
 

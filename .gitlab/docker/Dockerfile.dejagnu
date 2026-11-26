@@ -84,7 +84,7 @@ RUN set -e; \
 ENV PATH=/opt/qemu/bin/:$PATH
 
 # install pyenv
-ARG PYENV_DIST_VERSION="v2.6.24"
+ARG PYENV_DIST_VERSION="v2.8.9"
 RUN mkdir -p /opt/pyenv \
     && git clone -b ${PYENV_DIST_VERSION} --single-branch --depth 1 https://github.com/pyenv/pyenv.git /opt/pyenv/pyenv-${PYENV_DIST_VERSION} \
     && echo "export PYENV_ROOT=\"/opt/pyenv/pyenv-${PYENV_DIST_VERSION}\"" >> ~/.profile \
@@ -96,7 +96,7 @@ RUN mkdir -p /opt/pyenv \
 
 
 # install pythons
-ARG PYTHON_VERSIONS="3.8.0 3.9.0 3.10.0 3.11.0 3.12.0 3.13.0 3.14.0"
+ARG PYTHON_VERSIONS="3.8.0 3.9.0 3.10.0 3.11.0 3.12.0 3.13.0 3.14.0 3.15.0"
 RUN . ~/.profile && \
     export PYTHON_CONFIGURE_OPTS="--enable-shared" && \
     for PYTHON_VERSION in $PYTHON_VERSIONS; do \

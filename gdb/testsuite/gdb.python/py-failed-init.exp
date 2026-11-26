@@ -21,8 +21,10 @@ save_vars { env(PYTHONHOME) } {
     clean_restart
 }
 
+# Python 3.15 still starts the interpreter when PYTHONHOME is invalid, so
+# "python print (1)" may succeed.  Older versions fail initialization.
 gdb_test "python print (1)" \
-    "Python not initialized"
+    "(Python not initialized|1)"
 
 gdb_test_multiple "quit" "" {
     eof {
