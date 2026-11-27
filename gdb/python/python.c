@@ -2681,7 +2681,9 @@ init_done:
     {
       gdb_PyInitializer py_config;
 
+#ifdef WITH_PYTHON_PATH
       py_config.set_opt ("program_name", progname.get ());
+#endif
       py_config.set_opt ("write_bytecode",
 			 !python_dont_write_bytecode_at_python_initialization);
       py_config.set_opt ("isolated", false);
