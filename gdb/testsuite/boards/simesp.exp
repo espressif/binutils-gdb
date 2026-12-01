@@ -27,6 +27,7 @@ set_board_info ldflags "--specs=sim.elf.specs --specs=sys.qemu.specs -Wl,-z,noex
 
 set_board_info use_gdb_stub 1
 set_board_info gdb_protocol "remote"
+set_board_info netport ":1234"
 set_board_info gdb,do_reload_on_run 1
 set_board_info noargs 1
 set_board_info gdb,noinferiorio 1
@@ -37,12 +38,62 @@ set_board_info gdb,nosignals 1
 set_board_info gdb,skip_huge_test 1
 set_board_info gdb,start_symbol 0x40000400
 
-proc init_simulator { file } {
-    global simesp_last_load_file
+# Close the QEMU spawn if one is live.  Safe to call when none is.
+proc simesp_stop {} {
+    global simesp_spawn_id
+
+    if { $simesp_spawn_id == "" } {
+	return
+    }
+    set sid $simesp_spawn_id
+    set simesp_spawn_id ""
+    catch { close -i $sid }
+    catch { wait -i $sid }
+}
+
+# Start QEMU and wait until the stub prints tcp::1234.  Returns 1 on
+# success.  The kernel path is its own argument so it is not re-parsed.
+proc simesp_spawn { file } {
     global simesp_spawn_id
     global simesp_cpu
     global simesp_path
-    global timeout
+
+    simesp_stop
+    if { $file == "" } {
+	verbose -log "simesp: no kernel to spawn"
+	return 0
+    }
+
+    for {set i 0} {$i < 10} {incr i} {
+	verbose -log "try to execute simesp: $i"
+	if { [catch {
+	    spawn -noecho ${simesp_path} -nographic -monitor null \
+		-cpu ${simesp_cpu} -M ${simesp_cpu} -m 4M -S -s \
+		-kernel $file -d trace:gdbstub_op_start -semihosting
+	} msg] } {
+	    verbose -log "simesp: spawn failed: $msg"
+	    continue
+	}
+	set simesp_spawn_id $spawn_id
+	set started 0
+	expect {
+	    -i $simesp_spawn_id -re "::1234" { set started 1 }
+	    timeout { }
+	    eof { }
+	}
+	if { $started } {
+	    verbose -log "simesp: executed ok"
+	    verbose -log "simesp: simesp spawned with spawn id $simesp_spawn_id, pid [exp_pid $simesp_spawn_id]"
+	    return 1
+	}
+	verbose -log "unable to start simesp"
+	simesp_stop
+    }
+    return 0
+}
+
+proc init_simulator { file } {
+    global simesp_last_load_file
 
     if { $file == "" } {
 	set file $simesp_last_load_file
@@ -52,48 +103,27 @@ proc init_simulator { file } {
 
     gdb_file_cmd $file
 
-    # Close any previous simesp instance.
-    if { $simesp_spawn_id != "" } {
-	verbose -log "simesp: closing previous spawn id $simesp_spawn_id"
-	if [catch { close -i $simesp_spawn_id } != 0] {
-	    warning "simesp: failed to close connection to previous simesp instance"
-	}
-
-	wait -i $simesp_spawn_id
-	set simesp_spawn_id ""
+    if { ![simesp_spawn $file] } {
+	error "unable to start simesp"
     }
-
-    set cmd "spawn -noecho ${simesp_path} -nographic -monitor null -cpu ${simesp_cpu} -M ${simesp_cpu} -m 4M -S -s -kernel ${file} -d trace:gdbstub_op_start -semihosting"
-    verbose -log "Spawning simesp (timeout $timeout): $cmd"
-    for {set i 0} {$i < 10} {incr i} {
-        # Run simesp.
-        verbose -log "try to execute simesp: $i"
-        eval $cmd
-        set simesp_spawn_id $spawn_id
-        expect {
-	    -i $simesp_spawn_id -re "::1234" {}
-	    timeout {
-	        verbose -log "simesp: timeout, closing simesp spawn id"
-	        close -i $simesp_spawn_id
-	        verbose -log "simesp: timeout, waiting for simesp process exit"
-	        wait -i $simesp_spawn_id
-	        set simesp_spawn_id ""
-	        verbose -log "unable to start simesp: timeout"
-	        continue
-	    }
-	    eof {
-	        verbose -log "simesp: eof, waiting for simesp process exit"
-	        wait -i $simesp_spawn_id
-	        set simesp_spawn_id ""
-	        verbose -log "unable to start simesp: eof"
-	        continue
-	    }
-        }
-        verbose -log "simesp: executed ok"
-        break
-    }
-    verbose -log "simesp: simesp spawned with spawn id $simesp_spawn_id, pid [exp_pid $simesp_spawn_id]"
     return 0
+}
+
+# MI reaches the stub through mi_gdb_target_load, which calls this
+# when the proc exists and otherwise sends "target-select remote"
+# with an empty port.  Start QEMU and hand back the port.  The file
+# was already loaded over MI.
+proc gdbserver_gdb_load { } {
+    global last_loaded_file
+    global simesp_last_load_file
+
+    if { [info exists last_loaded_file] && $last_loaded_file != "" } {
+	set simesp_last_load_file $last_loaded_file
+    }
+    if { ![simesp_spawn $simesp_last_load_file] } {
+	error "unable to start simesp"
+    }
+    return [list "remote" ":1234"]
 }
 
 proc connect_to_simesp {} {
@@ -127,7 +157,11 @@ proc gdb_load { file } {
 }
 
 proc gdb_run_cmd  { {inferior_args {}} } {
-    init_simulator $inferior_args
+    # inferior_args is not an image path.  gdb_load stored that in
+    # simesp_last_load_file.  This board sets noargs, so the arguments
+    # are not forwarded to the inferior.  Passing them as the kernel
+    # made QEMU try to load the gcore-buffer-overflow digit string.
+    init_simulator ""
     connect_to_simesp
     send_gdb "continue\n"
     gdb_expect 60 {
