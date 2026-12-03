@@ -3184,6 +3184,60 @@ xtensa_derive_tdep (xtensa_gdbarch_tdep *tdep)
   tdep->max_register_virtual_size = max_size;
 }
 
+/* Register that currently holds incoming argument REGNUM.
+
+   While PC points at 'entry' the window has not rotated.  DWARF names
+   the arguments as a2..a7, which is where they live only after 'entry'.
+   Until then they sit callinc*4 slots higher in the caller's window.
+   a0 and a1 are not argument registers.  Any other PC returns REGNUM.  */
+
+static int
+xtensa_entry_arg_regnum (struct gdbarch *gdbarch,
+			 const frame_info_ptr &frame, int regnum)
+{
+  xtensa_gdbarch_tdep *tdep = gdbarch_tdep<xtensa_gdbarch_tdep> (gdbarch);
+  int arg0 = tdep->a0_base + 2;
+  CORE_ADDR pc;
+  LONGEST op1;
+  ULONGEST ps, wb;
+  int callinc, shifted;
+
+  if (!tdep->isa_use_windowed_registers || tdep->ps_regnum < 0)
+    return regnum;
+
+  if (regnum < arg0 || regnum >= arg0 + ARGS_NUM_REGS)
+    return regnum;
+
+  pc = get_frame_pc (frame);
+  if (!safe_read_memory_integer (pc, 1, gdbarch_byte_order (gdbarch), &op1)
+      || !XTENSA_IS_ENTRY (gdbarch, op1))
+    return regnum;
+
+  ps = get_frame_register_unsigned (frame, tdep->ps_regnum);
+  callinc = CALLINC (ps);
+  if (callinc == 0)
+    return regnum;
+
+  /* call4/call8 stay inside a0..a15.  call12 can land past a15, in the
+     physical address register that the window will rotate into view.  */
+  shifted = (regnum - tdep->a0_base) + callinc * 4;
+  if (shifted <= 15)
+    return tdep->a0_base + shifted;
+
+  wb = get_frame_register_unsigned (frame, tdep->wb_regnum);
+  return arreg_number (gdbarch, tdep->a0_base + shifted, wb);
+}
+
+/* See xtensa_entry_arg_regnum.  Installed only for the windowed ABI.  */
+
+static value *
+xtensa_value_from_register (gdbarch *gdbarch, type *type, int regnum,
+			    const frame_info_ptr &this_frame)
+{
+  regnum = xtensa_entry_arg_regnum (gdbarch, this_frame, regnum);
+  return default_value_from_register (gdbarch, type, regnum, this_frame);
+}
+
 /* Module "constructor" function.  */
 
 static struct gdbarch *
@@ -3236,6 +3290,11 @@ xtensa_gdbarch_init (struct gdbarch_info info, struct gdbarch_list *arches)
 
   /* Advance PC across any prologue instructions to reach "real" code.  */
   set_gdbarch_skip_prologue (gdbarch, xtensa_skip_prologue);
+
+  /* 'entry' has not rotated the window yet, so argument locations that
+     name a2.. must be read from the caller's outgoing registers.  */
+  if (tdep->isa_use_windowed_registers)
+    set_gdbarch_value_from_register (gdbarch, xtensa_value_from_register);
 
   /* Stack grows downward.  */
   set_gdbarch_inner_than (gdbarch, core_addr_lessthan);
