@@ -52,6 +52,11 @@ static bool xtensa_use_literal_pages = false;
 
 #define EXTRA_VALIDATION 0
 
+/* Address at which a statement is laid out when checking that L32R
+   literals are in range.  Only relative offsets matter, but it must not
+   be 0, which means "not laid out".  */
+#define XTENSA_LAYOUT_BASE 0x100000
+
 /* Xtensa ABI.
    This option is defined in BDF library.  */
 extern int elf32xtensa_abi;
@@ -549,11 +554,28 @@ typedef struct reloc_deps_section_t reloc_deps_section;
 typedef struct reloc_deps_graph_t reloc_deps_graph;
 
 
+/* Whether a dependence edge satisfies the L32R constraints in the
+   current layout, see xtensa_edge_fit.  */
+enum xtensa_edge_fit
+{
+  EDGE_FITS,		/* Fits, or not laid out.  */
+  EDGE_OUT_OF_RANGE,	/* Literal too far before the l32r.  */
+  EDGE_TARGET_AFTER	/* Literal not before the l32r.  */
+};
+
 struct reloc_deps_e_t
 {
   asection *src; /* Contains l32rs.  */
   asection *tgt; /* Contains literals.  */
   reloc_deps_e *next;
+  /* The same edge in the other list: for an edge in the preds list of
+     TGT, the one in the succs list of SRC, and vice versa.  */
+  reloc_deps_e *twin;
+  /* Used by xtensa_colocate_literals, on edges in succs lists only:
+     the cached fit state, and the position of the edge in the order
+     ld_local_file_relocations_fit checks the edges in.  */
+  enum xtensa_edge_fit fit;
+  size_t order;
 };
 
 /* Place these in the userdata field.  */
@@ -562,6 +584,9 @@ struct reloc_deps_section_t
   reloc_deps_e *preds;
   reloc_deps_e *succs;
   bool is_only_literal;
+  /* Used by xtensa_layout_wild: the position of the section among the
+     sources in the wild statement, or (size_t) -1.  */
+  size_t src_order;
 };
 
 
@@ -585,7 +610,7 @@ extern bool xtensa_callback_required_dependence
   (bfd *, asection *, struct bfd_link_info *, deps_callback_t, void *);
 static void xtensa_ldlang_clear_addresses (lang_statement_union_type *);
 static bool ld_local_file_relocations_fit
-  (lang_statement_union_type *, const reloc_deps_graph *);
+  (lang_statement_union_type *, const reloc_deps_graph *, bool);
 static bfd_vma ld_assign_relative_paged_dot
   (bfd_vma, lang_statement_union_type *, const reloc_deps_graph *,
    bool);
@@ -752,7 +777,9 @@ ld_xtensa_move_section_after (xtensa_ld_iter *to, xtensa_ld_iter *current)
 {
   lang_statement_union_type *to_next;
   lang_statement_union_type *current_next;
+#if EXTRA_VALIDATION
   lang_statement_union_type **e;
+#endif
 
 #if EXTRA_VALIDATION
   size_t old_to_count, new_to_count;
@@ -775,15 +802,22 @@ ld_xtensa_move_section_after (xtensa_ld_iter *to, xtensa_ld_iter *current)
   *(current->loc) = current_next;
   (*(to->loc))->header.next = to_next;
 
-  /* reset "to" list tail */
+  /* Reset the list tails.  Assuming they were correct on entry, only
+     the removal point or the inserted node can have become the end of
+     a list, so there is no need to walk the lists (which made moving
+     sections quadratic for large links).  */
+  if (*(current->loc) == NULL)
+    current->l->tail = current->loc;
+  if ((*(to->loc))->header.next == NULL)
+    to->l->tail = &(*(to->loc))->header.next;
+#if EXTRA_VALIDATION
   for (e = &to->l->head; *e != NULL; e = &(*e)->header.next)
     ;
-  to->l->tail = e;
-
-  /* reset "current" list tail */
+  ASSERT (to->l->tail == e);
   for (e = &current->l->head; *e != NULL; e = &(*e)->header.next)
     ;
-  current->l->tail = e;
+  ASSERT (current->l->tail == e);
+#endif
 
 #if EXTRA_VALIDATION
   new_to_count = ld_count_children (to->parent);
@@ -951,6 +985,435 @@ iter_stack_copy_current (xtensa_ld_iter_stack **stack_p, xtensa_ld_iter *front)
 }
 
 
+/* Return whether dependence edge E fits in the current layout.  Edges
+   from a section to itself, between output sections, or with an end
+   that is not laid out (offset 0) always fit.  */
+
+static enum xtensa_edge_fit
+xtensa_edge_fit (const reloc_deps_e *e)
+{
+  /* Alignment margin, see ld_local_file_relocations_fit.  */
+  const bfd_vma align_penalty = 256;
+  bfd_vma l32r_addr;
+  bfd_vma target_addr;
+
+  if (e->src == e->tgt
+      || e->src->output_section != e->tgt->output_section
+      || e->src->output_offset == 0
+      || e->tgt->output_offset == 0)
+    return EDGE_FITS;
+
+  l32r_addr = align_power (e->src->output_offset + e->src->size, 2);
+  target_addr = e->tgt->output_offset & ~3;
+  if (l32r_addr < target_addr)
+    return EDGE_TARGET_AFTER;
+  if (l32r_addr - target_addr > 256 * 1024 - align_penalty)
+    return EDGE_OUT_OF_RANGE;
+  return EDGE_FITS;
+}
+
+
+/* Report an l32r whose literal section is not before it.  */
+
+static void
+xtensa_warn_target_after (void)
+{
+  fflush (stdout);
+  fprintf (stderr, "Warning: "
+	   "l32r target section before l32r\n");
+  fflush (stderr);
+}
+
+
+/* Incremental layout for xtensa_colocate_literals.
+
+   After each tentative literal move, xtensa_colocate_literals needs to
+   know whether every l32r still reaches its literals.  Laying out the
+   whole statement and checking every dependence edge each time
+   (ld_assign_relative_paged_dot and ld_local_file_relocations_fit)
+   makes the pass quadratic in the number of input sections, which
+   dominates the link time of large images.  Instead:
+
+   - The statement is flattened once, in iteration (preorder) order, and
+     every move is mirrored in the flat array.  The moved element is
+     always an input section, so a move rotates the elements between
+     the insertion and the removal point.
+   - The dot before each position is remembered.  After a move, only
+     the positions from the insertion point onwards are laid out again,
+     stopping past the removal point at the first position whose
+     incoming dot did not change: the layout of an element depends only
+     on its incoming dot, so nothing after it changes either.
+   - Each dependence edge caches whether it fits, and only the edges of
+     sections whose offset changed are evaluated again.  A move fits
+     when no edge is bad.  The bad edges are kept in a heap, ordered
+     like ld_local_file_relocations_fit walks them, to find the first
+     bad edge, which decides whether to warn.
+
+   This gives exactly the decisions, layout and warnings of the full
+   recomputation.  A move costs time proportional to the number of
+   elements between the insertion and the removal point, plus the edges
+   of the sections that moved, instead of the size of the statement.
+   The l32r range bounds that distance in bytes, so in practice it is
+   small, but many tiny or empty sections can still make it large.  */
+
+typedef struct xtensa_flat_ent_t
+{
+  lang_statement_union_type *s;
+  bfd_vma dot_in;		/* Dot before this element.  */
+} xtensa_flat_ent;
+
+typedef struct xtensa_fast_layout_t
+{
+  /* The flattened statement.  */
+  xtensa_flat_ent *ent;
+  size_t n;
+
+  /* The edges of all succs lists, in ld_local_file_relocations_fit
+     order (reloc_deps_e.order is the position here).  */
+  reloc_deps_e **edges;
+  size_t nedges;
+  size_t nbad;			/* Edges that do not fit.  */
+  size_t nafter;		/* ... of which EDGE_TARGET_AFTER.  */
+
+  /* Min-heap of positions in EDGES.  Every bad edge is in it; edges
+     that fit again are dropped when they reach the top.  */
+  size_t *heap;
+  size_t nheap;
+  bool *in_heap;
+
+  /* Sections with dependences whose offset changed in a relayout.  */
+  asection **changed;
+  size_t nchanged;
+  size_t changed_size;
+} xtensa_fast_layout;
+
+
+/* Add position I of FL->edges to the heap of FL.  */
+
+static void
+xtensa_fast_heap_push (xtensa_fast_layout *fl, size_t i)
+{
+  size_t j = fl->nheap++;
+
+  while (j > 0 && fl->heap[(j - 1) / 2] > i)
+    {
+      fl->heap[j] = fl->heap[(j - 1) / 2];
+      j = (j - 1) / 2;
+    }
+  fl->heap[j] = i;
+  fl->in_heap[i] = true;
+}
+
+
+/* Remove the smallest position from the heap of FL.  */
+
+static void
+xtensa_fast_heap_pop (xtensa_fast_layout *fl)
+{
+  size_t last;
+  size_t j = 0;
+
+  fl->in_heap[fl->heap[0]] = false;
+  last = fl->heap[--fl->nheap];
+  if (fl->nheap == 0)
+    return;
+  for (;;)
+    {
+      size_t c = 2 * j + 1;
+
+      if (c >= fl->nheap)
+	break;
+      if (c + 1 < fl->nheap && fl->heap[c + 1] < fl->heap[c])
+	c++;
+      if (fl->heap[c] >= last)
+	break;
+      fl->heap[j] = fl->heap[c];
+      j = c;
+    }
+  fl->heap[j] = last;
+}
+
+
+/* Evaluate edge E, from a succs list, again and update the counts and
+   the heap of FL.  */
+
+static void
+xtensa_fast_update_edge (xtensa_fast_layout *fl, reloc_deps_e *e)
+{
+  enum xtensa_edge_fit fit = xtensa_edge_fit (e);
+
+  if (fit == e->fit)
+    return;
+  if (e->fit != EDGE_FITS)
+    fl->nbad--;
+  if (e->fit == EDGE_TARGET_AFTER)
+    fl->nafter--;
+  if (fit != EDGE_FITS)
+    {
+      fl->nbad++;
+      if (!fl->in_heap[e->order])
+	xtensa_fast_heap_push (fl, e->order);
+    }
+  if (fit == EDGE_TARGET_AFTER)
+    fl->nafter++;
+  e->fit = fit;
+}
+
+
+/* Evaluate the edges of the sections whose offset changed again.  */
+
+static void
+xtensa_fast_flush_changed (xtensa_fast_layout *fl,
+			   const reloc_deps_graph *deps)
+{
+  size_t i;
+
+  for (i = 0; i < fl->nchanged; i++)
+    {
+      const reloc_deps_section *sd
+	= xtensa_get_section_deps (deps, fl->changed[i]);
+      reloc_deps_e *e;
+
+      for (e = sd->succs; e != NULL; e = e->next)
+	xtensa_fast_update_edge (fl, e);
+      for (e = sd->preds; e != NULL; e = e->next)
+	xtensa_fast_update_edge (fl, e->twin);
+    }
+  fl->nchanged = 0;
+}
+
+
+/* Lay out the positions of FL from FROM onwards.  Positions up to and
+   including STOP are always laid out; after that, stop at the first
+   position whose incoming dot did not change.  */
+
+static void
+xtensa_fast_relayout (xtensa_fast_layout *fl,
+		      const reloc_deps_graph *deps,
+		      size_t from, size_t stop)
+{
+  bfd_vma dot = fl->ent[from].dot_in;
+  size_t j;
+
+  for (j = from; j < fl->n; j++)
+    {
+      lang_statement_union_type *l;
+
+      if (j > stop && fl->ent[j].dot_in == dot)
+	break;
+      fl->ent[j].dot_in = dot;
+      l = fl->ent[j].s;
+      switch (l->header.type)
+	{
+	case lang_input_section_enum:
+	  {
+	    asection *section = l->input_section.section;
+
+	    dot = align_power (dot, section->alignment_power);
+	    if (section->output_offset != dot)
+	      {
+		section->output_offset = dot;
+		if (xtensa_get_section_deps (deps, section) != NULL)
+		  {
+		    if (fl->nchanged == fl->changed_size)
+		      {
+			fl->changed_size = fl->changed_size * 2 + 64;
+			fl->changed = xrealloc (fl->changed,
+						fl->changed_size
+						* sizeof (asection *));
+		      }
+		    fl->changed[fl->nchanged++] = section;
+		  }
+	      }
+	    dot += section->size;
+	  }
+	  break;
+	case lang_fill_statement_enum:
+	  dot += l->fill_statement.size;
+	  break;
+	case lang_padding_statement_enum:
+	  dot += l->padding_statement.size;
+	  break;
+	default:
+	  break;
+	}
+    }
+  xtensa_fast_flush_changed (fl, deps);
+}
+
+
+/* Set up FL for STATEMENT: flatten it, lay it out and evaluate every
+   dependence edge.  */
+
+static void
+xtensa_fast_init (xtensa_fast_layout *fl, const reloc_deps_graph *deps,
+		  lang_statement_union_type *statement)
+{
+  xtensa_ld_iter_stack *stack = NULL;
+  xtensa_ld_iter_stack **stack_p = &stack;
+  size_t size = 256;
+  size_t i;
+
+  memset (fl, 0, sizeof (*fl));
+
+  fl->ent = xmalloc (size * sizeof (fl->ent[0]));
+  for (iter_stack_create (stack_p, statement);
+       !iter_stack_empty (stack_p);
+       iter_stack_next (stack_p))
+    {
+      if (fl->n == size)
+	{
+	  size *= 2;
+	  fl->ent = xrealloc (fl->ent, size * sizeof (fl->ent[0]));
+	}
+      fl->ent[fl->n].s = iter_stack_current (stack_p);
+      fl->ent[fl->n].dot_in = 0;
+      fl->n++;
+    }
+
+  /* Number the edges in the order ld_local_file_relocations_fit
+     checks them.  */
+  for (i = 0; i < deps->count; i++)
+    {
+      const reloc_deps_section *sd
+	= xtensa_get_section_deps (deps, deps->sections[i]);
+      reloc_deps_e *e;
+
+      if (sd != NULL)
+	for (e = sd->succs; e != NULL; e = e->next)
+	  fl->nedges++;
+    }
+  fl->edges = xmalloc (fl->nedges * sizeof (fl->edges[0]));
+  fl->heap = xmalloc (fl->nedges * sizeof (fl->heap[0]));
+  fl->in_heap = xcalloc (fl->nedges, sizeof (fl->in_heap[0]));
+  fl->nedges = 0;
+  for (i = 0; i < deps->count; i++)
+    {
+      const reloc_deps_section *sd
+	= xtensa_get_section_deps (deps, deps->sections[i]);
+      reloc_deps_e *e;
+
+      if (sd != NULL)
+	for (e = sd->succs; e != NULL; e = e->next)
+	  {
+	    e->order = fl->nedges;
+	    e->fit = EDGE_FITS;
+	    fl->edges[fl->nedges++] = e;
+	  }
+    }
+
+  if (fl->n != 0)
+    {
+      fl->ent[0].dot_in = XTENSA_LAYOUT_BASE;
+      xtensa_fast_relayout (fl, deps, 0, fl->n);
+    }
+
+  /* The relayout only evaluated the edges of sections whose offset
+     changed; evaluate all of them once.  */
+  for (i = 0; i < fl->nedges; i++)
+    xtensa_fast_update_edge (fl, fl->edges[i]);
+}
+
+
+/* Free the memory of FL.  */
+
+static void
+xtensa_fast_free (xtensa_fast_layout *fl)
+{
+  free (fl->ent);
+  free (fl->edges);
+  free (fl->heap);
+  free (fl->in_heap);
+  free (fl->changed);
+}
+
+
+/* Mirror ld_xtensa_move_section_after (front, current) in FL: move
+   the element at position CI to position FI, before the element that
+   was there.  */
+
+static void
+xtensa_fast_move_forward (xtensa_fast_layout *fl, size_t fi, size_t ci)
+{
+  lang_statement_union_type *x = fl->ent[ci].s;
+  bfd_vma dot = fl->ent[fi].dot_in;
+
+  memmove (&fl->ent[fi + 1], &fl->ent[fi], (ci - fi) * sizeof (fl->ent[0]));
+  fl->ent[fi].s = x;
+  fl->ent[fi].dot_in = dot;
+}
+
+
+/* Undo xtensa_fast_move_forward (FL, FI, CI).  */
+
+static void
+xtensa_fast_move_back (xtensa_fast_layout *fl, size_t fi, size_t ci)
+{
+  lang_statement_union_type *x = fl->ent[fi].s;
+  bfd_vma dot = fl->ent[fi].dot_in;
+
+  memmove (&fl->ent[fi], &fl->ent[fi + 1], (ci - fi) * sizeof (fl->ent[0]));
+  fl->ent[ci].s = x;
+  fl->ent[fi].dot_in = dot;
+}
+
+
+/* Return whether every edge fits, like ld_local_file_relocations_fit,
+   and warn in the same cases: when the first edge that does not fit,
+   in its order, has its literal after the l32r.  */
+
+static bool
+xtensa_fast_fits (xtensa_fast_layout *fl)
+{
+  if (fl->nbad == 0)
+    return true;
+
+  if (fl->nafter != 0)
+    {
+      /* Every bad edge is in the heap, so this stops at the first.  */
+      while (fl->edges[fl->heap[0]]->fit == EDGE_FITS)
+	xtensa_fast_heap_pop (fl);
+      if (fl->edges[fl->heap[0]]->fit == EDGE_TARGET_AFTER)
+	xtensa_warn_target_after ();
+    }
+  return false;
+}
+
+
+#if EXTRA_VALIDATION
+/* Check FL, and FITS, against a full layout of STATEMENT.  */
+
+static void
+xtensa_fast_verify (xtensa_fast_layout *fl, const reloc_deps_graph *deps,
+		    lang_statement_union_type *statement, bool fits)
+{
+  xtensa_ld_iter_stack *stack = NULL;
+  xtensa_ld_iter_stack **stack_p = &stack;
+  bfd_vma *saved = xmalloc (fl->n * sizeof (bfd_vma));
+  size_t j = 0;
+
+  for (iter_stack_create (stack_p, statement);
+       !iter_stack_empty (stack_p);
+       iter_stack_next (stack_p))
+    {
+      ASSERT (j < fl->n && fl->ent[j].s == iter_stack_current (stack_p));
+      j++;
+    }
+  ASSERT (j == fl->n);
+
+  for (j = 0; j < fl->n; j++)
+    if (fl->ent[j].s->header.type == lang_input_section_enum)
+      saved[j] = fl->ent[j].s->input_section.section->output_offset;
+  ld_assign_relative_paged_dot (XTENSA_LAYOUT_BASE, statement, deps, false);
+  for (j = 0; j < fl->n; j++)
+    if (fl->ent[j].s->header.type == lang_input_section_enum)
+      ASSERT (saved[j] == fl->ent[j].s->input_section.section->output_offset);
+  ASSERT (ld_local_file_relocations_fit (statement, deps, false) == fits);
+  free (saved);
+}
+#endif
+
+
 static void
 xtensa_colocate_literals (reloc_deps_graph *deps,
 			  lang_statement_union_type *statement)
@@ -966,8 +1429,19 @@ xtensa_colocate_literals (reloc_deps_graph *deps,
   xtensa_ld_iter *current_p = NULL;
   bool in_literals = false;
 
+  /* With literal pages the layout of a section depends on its
+     neighbours, so the incremental layout cannot be used; lay out the
+     whole statement after every move instead.  */
+  bool fast = !xtensa_use_literal_pages;
+  xtensa_fast_layout fl;
+  size_t idx = 0;	/* Position of the current element in FL.  */
+  size_t fi = 0;	/* Position of FRONT in FL.  */
+
   if (deps->count == 0)
     return;
+
+  if (fast)
+    xtensa_fast_init (&fl, deps, statement);
 
   iter_stack_create (stack_p, statement);
 
@@ -975,6 +1449,11 @@ xtensa_colocate_literals (reloc_deps_graph *deps,
     {
       bool skip_increment = false;
       lang_statement_union_type *l = iter_stack_current (stack_p);
+
+#if EXTRA_VALIDATION
+      if (fast)
+	ASSERT (idx < fl.n && fl.ent[idx].s == l);
+#endif
 
       switch (l->header.type)
 	{
@@ -993,6 +1472,7 @@ xtensa_colocate_literals (reloc_deps_graph *deps,
 		{
 		  front_p = &front;
 		  iter_stack_copy_current (stack_p, front_p);
+		  fi = idx;
 		}
 	    }
 	  else
@@ -1006,6 +1486,7 @@ xtensa_colocate_literals (reloc_deps_graph *deps,
 	      if (in_literals)
 		{
 		  iter_stack_copy_current (stack_p, front_p);
+		  fi = idx;
 		  if (!is_target)
 		    in_literals = false;
 		}
@@ -1013,25 +1494,48 @@ xtensa_colocate_literals (reloc_deps_graph *deps,
 		{
 		  if (is_target)
 		    {
+		      bool fits;
+
 		      /* Try to insert in place.  */
 		      ld_xtensa_move_section_after (front_p, current_p);
-		      ld_assign_relative_paged_dot (0x100000,
-						    statement,
-						    deps,
-						    xtensa_use_literal_pages);
+		      if (fast)
+			{
+			  xtensa_fast_move_forward (&fl, fi, idx);
+			  xtensa_fast_relayout (&fl, deps, fi, idx);
+			  fits = xtensa_fast_fits (&fl);
+#if EXTRA_VALIDATION
+			  xtensa_fast_verify (&fl, deps, statement, fits);
+#endif
+			}
+		      else
+			{
+			  ld_assign_relative_paged_dot
+			    (XTENSA_LAYOUT_BASE, statement, deps,
+			     xtensa_use_literal_pages);
 
-		      /* We use this code because it's already written.  */
-		      if (!ld_local_file_relocations_fit (statement, deps))
+			  /* We use this code because it's already written.  */
+			  fits = ld_local_file_relocations_fit (statement,
+								deps, true);
+			}
+
+		      if (!fits)
 			{
 			  /* Move it back.  */
 			  ld_xtensa_move_section_after (current_p, front_p);
+			  if (fast)
+			    {
+			      xtensa_fast_move_back (&fl, fi, idx);
+			      xtensa_fast_relayout (&fl, deps, fi, idx);
+			    }
 			  /* Reset the literal placement.  */
 			  iter_stack_copy_current (stack_p, front_p);
+			  fi = idx;
 			}
 		      else
 			{
 			  /* Move front pointer up by one.  */
 			  front_p->loc = &(*front_p->loc)->header.next;
+			  fi++;
 
 			  /* Do not increment the current pointer.  */
 			  skip_increment = true;
@@ -1049,8 +1553,13 @@ xtensa_colocate_literals (reloc_deps_graph *deps,
       else
 	/* Be careful to update the stack_p if it now is a null.  */
 	iter_stack_update (stack_p);
+      /* Either way the iterator is now at the next position in FL: after
+	 an accepted move, the sections it moved past shifted up by one.  */
+      idx++;
     }
 
+  if (fast)
+    xtensa_fast_free (&fl);
   lang_for_each_statement_worker (xtensa_ldlang_clear_addresses,
 				  statement, true);
 }
@@ -1123,26 +1632,6 @@ deps_has_sec_edge (const reloc_deps_graph *deps, asection *src, asection *tgt)
 }
 
 
-static bool
-deps_has_edge (const reloc_deps_graph *deps,
-	       lang_statement_union_type *src,
-	       lang_statement_union_type *tgt)
-{
-  if (!section_is_source (deps, src))
-    return false;
-  if (!section_is_target (deps, tgt))
-    return false;
-
-  if (src->header.type != lang_input_section_enum)
-    return false;
-  if (tgt->header.type != lang_input_section_enum)
-    return false;
-
-  return deps_has_sec_edge (deps, src->input_section.section,
-			    tgt->input_section.section);
-}
-
-
 static void
 add_deps_edge (reloc_deps_graph *deps, asection *src_sec, asection *tgt_sec)
 {
@@ -1195,6 +1684,9 @@ add_deps_edge (reloc_deps_graph *deps, asection *src_sec, asection *tgt_sec)
   tgt_edge->tgt = tgt_sec;
   tgt_edge->next = tgt_sec_deps->preds;
   tgt_sec_deps->preds = tgt_edge;
+
+  src_edge->twin = tgt_edge;
+  tgt_edge->twin = src_edge;
 }
 
 
@@ -1524,6 +2016,8 @@ xtensa_layout_wild (const reloc_deps_graph *deps, lang_wild_statement_type *w)
      of the wild literal sections to a new list, then move each of
      them back in just before the first section they depend on.  */
   lang_statement_union_type **s_p;
+  lang_statement_union_type ***src_slots;
+  size_t i, nsrcs, src_slots_size;
 #if EXTRA_VALIDATION
   size_t old_count, new_count;
   size_t ct1, ct2;
@@ -1574,12 +2068,52 @@ xtensa_layout_wild (const reloc_deps_graph *deps, lang_wild_statement_type *w)
   ASSERT (old_count == (ct1 + ct2));
 #endif
 
-  /* Now place them back in front of their dependent sections.  */
+  /* Now place them back in front of their dependent sections: each
+     literal section goes just before the first section in W that has
+     an L32R dependence on it, or at the end.  Placed literal sections
+     are never sources, so the relative order of the sources does not
+     change while placing.  Record the position of each source, and
+     the slot that holds it, once; then each literal section goes
+     before its earliest predecessor.  This avoids scanning the list
+     for every literal section, which was quadratic.  */
+
+  for (i = 0; i < deps->count; i++)
+    {
+      reloc_deps_section *sd
+	= xtensa_get_section_deps (deps, deps->sections[i]);
+
+      if (sd != NULL)
+	sd->src_order = (size_t) -1;
+    }
+
+  nsrcs = 0;
+  src_slots_size = 64;
+  src_slots = xmalloc (src_slots_size * sizeof (src_slots[0]));
+  for (s_p = &w->children.head; *s_p != NULL; s_p = &(*s_p)->header.next)
+    {
+      reloc_deps_section *sd;
+
+      if (!section_is_source (deps, *s_p))
+	continue;
+      sd = xtensa_get_section_deps (deps, (*s_p)->input_section.section);
+      if (sd->src_order != (size_t) -1)
+	continue;
+      if (nsrcs == src_slots_size)
+	{
+	  src_slots_size *= 2;
+	  src_slots = xrealloc (src_slots,
+				src_slots_size * sizeof (src_slots[0]));
+	}
+      sd->src_order = nsrcs;
+      src_slots[nsrcs++] = s_p;
+    }
 
   while (literal_wild.children.head != NULL)
     {
       lang_statement_union_type *lit = literal_wild.children.head;
-      bool placed = false;
+      const reloc_deps_section *lit_deps;
+      const reloc_deps_e *e;
+      size_t best = (size_t) -1;
 
 #if EXTRA_VALIDATION
       ASSERT (ct2 > 0);
@@ -1592,27 +2126,33 @@ xtensa_layout_wild (const reloc_deps_graph *deps, lang_wild_statement_type *w)
 	literal_wild.children.tail = &literal_wild.children.head;
       lit->header.next = NULL;
 
-      /* Find a spot to place it.  */
-      for (s_p = &w->children.head; *s_p != NULL; s_p = &(*s_p)->header.next)
+      /* Find a spot to place it: before its earliest source.  Sources
+	 outside W have src_order (size_t) -1.  */
+      lit_deps = xtensa_get_section_deps (deps, lit->input_section.section);
+      for (e = lit_deps->preds; e != NULL; e = e->next)
 	{
-	  lang_statement_union_type *src = *s_p;
-	  if (deps_has_edge (deps, src, lit))
-	    {
-	      /* Place it here.  */
-	      lit->header.next = *s_p;
-	      *s_p = lit;
-	      placed = true;
-	      break;
-	    }
+	  size_t order = xtensa_get_section_deps (deps, e->src)->src_order;
+
+	  if (order < best)
+	    best = order;
 	}
 
-      if (!placed)
+      if (best != (size_t) -1)
+	{
+	  /* Place it here.  */
+	  lit->header.next = *src_slots[best];
+	  *src_slots[best] = lit;
+	  src_slots[best] = &lit->header.next;
+	}
+      else
 	{
 	  /* Put it at the end.  */
 	  *w->children.tail = lit;
 	  w->children.tail = &lit->header.next;
 	}
     }
+
+  free (src_slots);
 
 #if EXTRA_VALIDATION
   new_count = ld_count_children ((lang_statement_union_type*) w);
@@ -1776,7 +2316,8 @@ ld_assign_relative_paged_dot (bfd_vma dot,
 
 static bool
 ld_local_file_relocations_fit (lang_statement_union_type *statement,
-			       const reloc_deps_graph *deps ATTRIBUTE_UNUSED)
+			       const reloc_deps_graph *deps ATTRIBUTE_UNUSED,
+			       bool warn)
 {
   /* Walk over all of the dependencies that we identified and make
      sure that IF the source and target are here (addr != 0):
@@ -1788,7 +2329,6 @@ ld_local_file_relocations_fit (lang_statement_union_type *statement,
   xtensa_ld_iter_stack *stack = NULL;
   xtensa_ld_iter_stack **stack_p = &stack;
   size_t max_align_power = 0;
-  size_t align_penalty = 256;
   reloc_deps_e *e;
   size_t i;
 
@@ -1817,28 +2357,17 @@ ld_local_file_relocations_fit (lang_statement_union_type *statement,
 	{
 	  /* We choose to walk through the successors.  */
 	  for (e = deps_section->succs; e != NULL; e = e->next)
-	    {
-	      if (e->src != e->tgt
-		  && e->src->output_section == e->tgt->output_section
-		  && e->src->output_offset != 0
-		  && e->tgt->output_offset != 0)
-		{
-		  bfd_vma l32r_addr =
-		    align_power (e->src->output_offset + e->src->size, 2);
-		  bfd_vma target_addr = e->tgt->output_offset & ~3;
-		  if (l32r_addr < target_addr)
-		    {
-		      fflush (stdout);
-		      fprintf (stderr, "Warning: "
-			       "l32r target section before l32r\n");
-		      fflush (stderr);
-		      return false;
-		    }
-
-		  if (l32r_addr - target_addr > 256 * 1024 - align_penalty)
-		    return false;
-		}
-	    }
+	    switch (xtensa_edge_fit (e))
+	      {
+	      case EDGE_TARGET_AFTER:
+		if (warn)
+		  xtensa_warn_target_after ();
+		return false;
+	      case EDGE_OUT_OF_RANGE:
+		return false;
+	      case EDGE_FITS:
+		break;
+	      }
 	}
     }
 
